@@ -16,9 +16,8 @@ Although the TUI could work with generic PVE LVMPlugin (and the initial release 
 **Requirements:**
 
 - PowerShell 7.6+ on client (any OS that runs PowerShell) with SANmox module
-- PVE 9.1 with `santricity_lvm` plugin deployed on PVE nodes that connect to E-Series
-- SANtricity 11.9+ with iSCSI or NVMe/RoCE storage interfaces
-
+- PVE 9.1-9.3 with `santricity_lvm` plugin deployed on PVE nodes that connect to E-Series
+- SANtricity 12.00+ with iSCSI or NVMe/RoCE storage interfaces
 
 ## SANmox features
 
