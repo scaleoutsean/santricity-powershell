@@ -2,15 +2,17 @@
 
 ## What is SANmox
 
-Storage plugin architecture in PVE 9.2 and 9.1 isn't great. See [this post](https://scaleoutsean.github.io/2026/03/31/proxmox-plugin-netapp-eseries-santricity.html) for more. 
+Storage plugin architecture in PVE 9.3, 9.2 and 9.1 isn't that great. In fact, if you run NVMe/RoCE, it sucks. See [this post](https://scaleoutsean.github.io/2026/03/31/proxmox-plugin-netapp-eseries-santricity.html) for more. 
 
-As a result, I chose to implement a very basic SANtricity LVM plug-in for PVE 9 *and* implement all functionality in a PowerShell TUI (SANmox).
+As a result, I chose to implement a very basic SANtricity LVM plug-in for PVE 9 *and* implement all other functionality in a PowerShell TUI (SANmox).
 
-This TUI has the following advantages over Proxmox storage plug-ins:
+What does SANmox actually do? See in the features section below, but long story short, it gets you to the point where you can use either the built-in "add storage" wizard.
+
+This TUI has the following advantages over fancy Proxmox storage plug-ins.
 
 - Does not require E-Series credentials on PVE nodes
-- Uses API to access PVE - less likely to break after PVE updates
-- Uses API access to SANtricity and easy to extend as underlying SANtricity PowerShell cmdlets are many
+- Uses the PVE API to access PVE - less likely to break after PVE UI updates
+- Uses the SANtricity API to access SANtricity and it's easy to extend as underlying SANtricity PowerShell cmdlets are many
 - Leverages SANtricity LVM without any risk or complexity
 
 Although the TUI could work with generic PVE LVMPlugin (and the initial release did), now it should be used only with SANtricity LVM Plugin (`santricity_lvm` found in `./santricity/proxmox_plugin`.
