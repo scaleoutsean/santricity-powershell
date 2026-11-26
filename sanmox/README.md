@@ -6,7 +6,7 @@ Storage plugin architecture in PVE 9.3, 9.2 and 9.1 isn't that great. In fact, i
 
 As a result, I chose to implement a very basic SANtricity LVM plug-in for PVE 9 *and* implement all other functionality in a PowerShell TUI (SANmox).
 
-What does SANmox actually do? See in the features section below, but long story short, it gets you to the point where you can use either the built-in "add storage" wizard.
+What does SANmox actually do? See in the features section below, but long story short, it gets you to the point where you can use either the built-in "add storage" wizard for a supported protocol (such as iSCSI) or `santricity_lvm` (for NVMe/RoCE) (although you can also create VGs by yourself and skip the wizards as well).
 
 This TUI has the following advantages over fancy Proxmox storage plug-ins.
 
@@ -106,7 +106,7 @@ SANmox provides an end-to-end automated workflow from the TUI (from Namespace/LU
 How SANmox uses `santricity_lvm` to create and remove datastores:
 - Create a volume, map to PVE host(s), e.g. `snmx04`
 - Create VG on one of the hosts, e.g. `vg_snmx04`
-- Use `pvesm` to add 
+- Use `pvesm` to add (see Proxmox plugin README; you need to add the EUI for NVMe/RoCE LUNs)
 
 ```sh
 pvesm add santricity_lvm lvm_smx04 \
@@ -118,9 +118,9 @@ pvesm add santricity_lvm lvm_smx04 \
   --snapshot-as-volume-chain 1
 ```
 
-You may perform this workflow by yourself, and use SANmox for less sensitive operations that don't touch PVE datastores, LVMs or VGs.
+You may perform this workflow by yourself (and not use `santricity_lvm` at all), and use SANmox for the less sensitive operations that don't touch PVE datastores, LVMs or VGs.
 
-If you use SANmox for end-to-end automation of PVE 9.1, these commands are executed over SSH (not PVE API), because that's the only way to automate both NVMe/RoCE and iSCSI. Once PVE API starts supporting NVMe/RoCE, we'll be able to switch to using the API. For now, you need tell SANmox what SSH key to use (passwordless or ssh-agent cached password) to get root access to PVE hosts. If you prefer to not let SANmox access PVE hosts, run the PVE side of provisioning manually (rescan, login, create persistent connection (NVMe), create VG, create LVM datastore).
+If you use SANmox for end-to-end automation of PVE 9.1 and 9.2, Linux host-level commands are executed over SSH (not PVE API), because that's the only way to automate both NVMe/RoCE and iSCSI. Once PVE API starts supporting NVMe/RoCE, we'll be able to switch to using the API. For now, you need tell SANmox what SSH key to use (passwordless or ssh-agent cached password) to get root access to PVE hosts. If you prefer to not let SANmox access PVE hosts, run the PVE side of provisioning manually (rescan, login, create persistent connection (NVMe), create VG, create LVM datastore).
 
 ## TUI Menus
 
