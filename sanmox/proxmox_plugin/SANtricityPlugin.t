@@ -104,6 +104,10 @@ $config->{ids}->{other} = { santricity_namespace_eui => uc($eui) };
 fails($scfg, qr/already configured/, 'rejects a namespace configured by another storage');
 delete $config->{ids}->{other};
 
+$config->{ids}->{other} = { type => 'lvm', vgname => 'vg_test' };
+fails($scfg, qr/volume group .* already configured/, 'rejects a duplicate volume group');
+delete $config->{ids}->{other};
+
 $reference_error = "namespace already in use\n";
 fails($scfg, qr/already in use/, 'propagates PVE SAN usage checks');
 $reference_error = undef;

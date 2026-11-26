@@ -121,6 +121,8 @@ sub on_add_hook {
     for my $sid (keys %{ $cfg->{ids} }) {
         next if $sid eq $storeid;
         my $other = $cfg->{ids}->{$sid};
+        die "volume group '$scfg->{vgname}' is already configured by storage '$sid'\n"
+            if ($other->{vgname} // '') eq $scfg->{vgname};
         die "namespace '$eui' is already configured by storage '$sid'\n"
             if lc($other->{santricity_namespace_eui} // '') eq $eui;
     }
