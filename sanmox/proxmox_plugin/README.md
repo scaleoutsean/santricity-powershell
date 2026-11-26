@@ -2,6 +2,17 @@
 
 This plugin enables Proxmox VE to natively interact with SANtricity E-Series arrays in ways suitable for PVE 9.
 
+Get its SANtricity cousin SANmox [here](https://github.com/scaleoutsean/santricity-powershell/tree/master/sanmox).
+
+NVMe/RoCE users should know that, although NVMe/RoCE driver is in v9.3.1, PVE still ignores NVMe/RoCE volumes: 
+
+| PVE version | Difference |
+| :------ | :----------|
+| 9.3.1   | `nvme` CLI is pre-installed, but PVE scans only NVMe/TCP targets |
+| 9.1, 9.2| `nvme` not pre-installed, PVE completely unaware of NVMe |
+
+If you're on NVMe/RoCE, you still have to configure the storage fabric for RoCE and connect on your own, so SANmox PowerShell TUI or other method needs to be used.
+
 ## Quick start
 
 Copy the plugin to **all** PVE nodes and activate it.
@@ -42,23 +53,26 @@ santricity_lvm: my_pve_disk1
 
 The initial release used a custom health-check. 
 
-That has been removed to simplify and improve the plugin. The plugin now requires no credentials of any kind. It's merely a metadata store for a TUI, SANmox. If you don't use SANmox (or build a Web UI or TUI of your own) there's no reason to use this plugin - just use PVE LVM Plugin.
+That has been removed to simplify and improve the plugin. The plugin requires no credentials of any kind. It stores metadata for SANmox and can optionally initialize a pre-provisioned NVMe-oF namespace as an LVM volume group.
 
-Since the initial release of santricity_lvm I've realized that my "Proxmox TUI" approach (first used in [Firemox](https://github.com/scaleoutsean/firemox), a Promox/SolidFire TUI) is still vastly superior to what PVE 9 storage plugins do.
+On PVE 9.3 with the current SAN/LVM helpers, the plugin can also initialize an already connected NVMe-oF namespace as a volume group when adding a storage. 
 
-Until Proxmox improves their storage plugin approach and adds NVMe/RoCE support, TUIs remain the way to go. Get its SANtricity cousin SANmox [here](https://github.com/scaleoutsean/santricity-powershell/tree/master/sanmox).
+This is opt-in and does not require array credentials. SANmox or another tool must still create and map the array volume, connect the nodes, and rescan. **The current SANmox automated workflow does not yet use this new option as it'd have to distinguish between NVMe/RoCE and other protocols.**
 
-SANmox initially created standard PVE shared LVM datastores while `santricity_lvm`-type datastores were optional. 
-
-Now SANmox requires `santricity_lvm`, and thanks to that it knows *which* SANtricity systems and datastores are being used, which means SANmox can perform maintenance, management and monitoring actions without prompting user to identify SANtricity-based LVM datastores or arrays.
+SANmox TUI requires `santricity_lvm` "to finish the job" and because SANmox is the brain, it knows *which* SANtricity systems and datastores are being used, which means SANmox can perform maintenance, management and monitoring actions without prompting user to identify SANtricity-based LVM datastores or arrays.
 
 ## Architecture: "The Big LUN" Approach
 
 This plugin extends Proxmox's native `LVMPlugin`. 
 
-Instead of creating dozens or hundreds of individual LUNs directly on the array (which can hit scaling limits and complex failover dependencies), this plugin provisions large, high-performance SANtricity volumes (e.g., 16TB - 64TB) backed by DDPs. These "Big LUNs" are mapped to the PVE Host Group (PVE Datacenter). 
+Instead of creating dozens or hundreds of individual LUNs directly on the array
+(which can hit scaling limits and complex failover dependencies), an
+administrator provisions large SANtricity volumes backed by DDPs. These "Big
+LUNs" are mapped to the PVE Host Group (PVE Datacenter).
 
-Proxmox then automatically formats these volumes as clustered `LVM` groups, allowing you to rapidly provision hundreds of VM disks (`.raw` or differencing `qcow2` snapshot chains) natively via the Proxmox UI, completely offloading the churn from the array controllers to the hypervisor file layer.
+The administrator creates the volume group beforehand or explicitly opts in to
+initialization when adding the plugin storage. Proxmox can then provision VM
+disks as LVM logical volumes, optionally using snapshot backing chains.
 
 At the same time - thanks to experimental snapshot support on LVM in PVE 9 - this also eliminates the need for storage snapshots which, while supported and available, add little to no value to PVE with shared LVM datastores.
 
@@ -73,6 +87,34 @@ As you consume E-Series LUNs, register them using the plugin via the usual `pves
 Rather than aggressively hijacking the Proxmox UI or automatically provisioning storage upon plugin addition, this plugin relies on a **"Bring Your Own LUN"** approach.
 
 Admins pre-provision the base SANtricity volume and configure the local Volume Group (`vgcreate`). The plugin then attaches to this VG via Proxmox's native LVM engine, "tagging" LVM datastore with SANtricity system details. 
+
+Alternatively, explicitly select an already connected namespace by its stable
+`eui.*` identifier and enable initialization when creating the storage. The
+plugin initializes it on the node handling the add request, using Proxmox's
+guarded SAN/LVM creation helper; it does not initialize on every node. The
+namespace must be a recognized SAN device using native NVMe multipath. The
+option is available in the custom plugin dialog and through the PVE API.
+
+```sh
+# Replace the example EUI, serial and names with values for your unused LUN.
+pvesm add santricity_lvm my_pve_disk1 \
+  --vgname my_pve_lvm1 \
+  --array_serial YOUR_ARRAY_SERIAL \
+  --shared 1 \
+  --content images,rootdir \
+  --santricity_namespace_eui eui.0123456789abcdef0123456789abcdef \
+  --santricity_initialize 1
+```
+
+**Initialization writes LVM metadata to the selected LUN.** Verify its EUI and
+confirm that the LUN is unused on every host before proceeding. Proxmox checks
+local signatures, active users, and storage references, but it cannot prove
+that another host or an external system is not using the LUN. A failed
+storage add can leave a newly created PV or VG behind; inspect before retrying.
+Run the add request on a node where the namespace is already visible and, if
+`nodes` is set, included in that list. Without `santricity_initialize`, the
+existing pre-created-VG workflow is unchanged. This initialization path needs
+the SAN/LVM helpers in PVE 9.3; it does not connect or rescan namespaces.
 
 This is the lowest-risk approach: it prevents PVE upgrades from breaking custom UI patches and doesn't require any array credentials. Terraform recipes for creating these foundational LUNs (for both shared LVM and single-host ZFS/Btrfs) are provided alongside the plugin.
 
@@ -114,9 +156,13 @@ In the case of unplanned host failure, its LUN(s) can be mapped to a new (replac
 
 ## Security Profile and Least-Privilege Design
 
-Because this plugin intentionally leverages a "Bring Your Own LUN" architecture rather than aggressively provisioning blocks via Proxmox automatically, it introduces no additional risks compared to built-in PVE shared LVM plugin.
+This plugin uses a "Bring Your Own LUN" architecture rather than provisioning
+array volumes. Opt-in LVM initialization writes to the selected LUN, so its
+identity and use across hosts must be verified before adding the storage.
 
-By design, **zero** API credentials are kept on the Proxmox nodes. The `SANtricityPlugin.pm` module acts purely as a metadata registry, storing only routing attributes like `array_serial`. This fully eliminates the risk of an array-level compromise even if a Proxmox host is completely breached or hit with ransomware.
+By design, **zero** array API credentials are kept on the Proxmox nodes. The
+plugin stores routing metadata such as `array_serial`; a compromised PVE host
+can still damage LUNs presented to it.
 
 Because the storage lifecycle is offloaded to your pre-configured Proxmox Logical Volume loops, external TUIs, or Terraform CI/CD pipelines, the Proxmox environment never needs dangerous Admin, Storage, or even Read-Only provisioning bindings sent across the hypervisor management plane.
 
