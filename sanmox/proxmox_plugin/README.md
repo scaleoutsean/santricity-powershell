@@ -113,6 +113,8 @@ pvesm add santricity_lvm my_pve_disk1 \
   --santricity_initialize 1
 ```
 
+Where do you get the EUI? Use `ls /dev/disk/by-id`. For SANtricity serial: `nvme list`.
+
 **Initialization writes LVM metadata to the selected LUN.** Verify its EUI and confirm that the LUN is unused on every host before proceeding. Proxmox checks local signatures, active users, and storage references, but it cannot prove that another host or an external system is not using the LUN. A failed storage add can leave a newly created PV or VG behind; inspect before retrying.
 
 Run the add request on a node where the namespace is already visible and, if `nodes` is set, included in that list. Without `santricity_initialize`, the existing pre-created-VG workflow is unchanged. This initialization path needs the SAN/LVM helpers in PVE 9.3; it does not connect or rescan namespaces.
