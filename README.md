@@ -51,6 +51,11 @@ Get-SANtricityVolume -MetadataKey pvc_namespace -MetadataValue postgres
 $vol = Get-SANtricityVolume -Name 'my-vol'
 Write-Host "PVC Name: $($vol.metadata['pvc_name'])"
 
+# Create a CG for DB data and log volumes and create a CG snapshot
+New-SANtricityConsistencyGroup -Name linux `
+    -VolumeName 'vol-linux-1','vol-linux-2' -Verbose
+New-SANtricitySnapshot -ConsistencyGroup 'linux' -Verbose
+
 # Get volume-to-host mappings
 Get-SANtricityMappingsReport | Format-Table -AutoSize
 Get-SANtricityMappingsReport -Host "ha_group_.*"
