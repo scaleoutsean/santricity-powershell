@@ -15,7 +15,7 @@ This TUI has the following advantages over fancy Proxmox storage plug-ins.
 - Uses the SANtricity API to access SANtricity and it's easy to extend as underlying SANtricity PowerShell cmdlets are many
 - Leverages SANtricity LVM without any risk or complexity
 
-Although the TUI could work with generic PVE LVMPlugin (and the initial release did), now it should be used only with SANtricity LVM Plugin (`santricity_lvm` found in `./santricity/proxmox_plugin`.
+Although the TUI could work with generic PVE LVMPlugin (and the initial release did), now it should be used only with SANtricity LVM Plugin (`santricity_lvm` found in `./santricity/proxmox_plugin` directory).
 
 **Requirements:**
 
