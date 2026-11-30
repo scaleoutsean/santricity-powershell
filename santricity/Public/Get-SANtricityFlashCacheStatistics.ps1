@@ -4,10 +4,12 @@ Gets statistics for the SSD Flash Cache.
 
 .DESCRIPTION
 Retrieves counters and gauge statistics for the read-only cache layer, such as cache hits, misses, IOPS, and populated bytes.
-Uses the internal Symbol API endpoint /symbol/getFlashCacheStatistics.
+Uses the SANtricity 12.1x /ssd-caches/{id}/statistics endpoint.
+Returns one object per controller, identified by controllerId.
 
 .PARAMETER Id
-The Flash Cache reference ID (flashCacheRef) to retrieve statistics for. If not provided, the cmdlet will automatically query the system for an existing Flash Cache and use its ID.
+The SSD cache ID to retrieve statistics for. If not provided, the cmdlet will
+automatically query the system for an existing SSD cache and use its ID.
 
 .PARAMETER Gauges
 Include gauge metrics (absolute values: availableBytes, allocatedBytes, populatedCleanBytes, populatedDirtyBytes). 
@@ -65,60 +67,80 @@ function Get-SANtricityFlashCacheStatistics {
             'completeCacheMissBlocks', 'populateOnReads', 'populateOnReadBlocks', 'populateOnWrites', 
             'populateOnWriteBlocks', 'invalidates', 'recycles')
 
-        $path = "/symbol/getFlashCacheStatistics?verboseErrorResponse=true&controller=auto"
-        $payload = "`"$Id`""
+        $path = "/ssd-caches/$Id/statistics"
 
         Write-Verbose "Querying initial statistics for Flash Cache ID: $Id"
-        $resp1 = Invoke-SANtricityRequest -Method POST -Path $path -Body $payload -ErrorAction Stop
-
-        if ($resp1.returnCode -ne 'ok') {
-            Write-Warning "Failed to get Flash Cache statistics. Return code: $($resp1.returnCode)"
-            return $resp1
+        $samples1 = @(Invoke-SANtricityRequest -Method GET -Path $path -ErrorAction Stop)
+        if ($samples1.Count -eq 0) {
+            throw "No statistics returned for SSD cache '$Id'."
         }
-        $stats1 = $resp1.flashCacheStatistics
 
-        $stats2 = $stats1
-        $actualInterval = 1
-        
+        $samples2 = $samples1
         if ($Interval -gt 0) {
             Write-Verbose "Sleeping for $Interval seconds to calculate counter rates..."
             Start-Sleep -Seconds $Interval
-            $resp2 = Invoke-SANtricityRequest -Method POST -Path $path -Body $payload -ErrorAction Stop
-            if ($resp2.returnCode -eq 'ok') {
-                $stats2 = $resp2.flashCacheStatistics
-                # Protect against timestamp weirdness in case it's millisecond vs seconds, though SYMbol uses seconds natively
-                if ($stats2.timestamp -and $stats1.timestamp -and ($stats2.timestamp -ne $stats1.timestamp)) {
-                    $actualInterval = [long]$stats2.timestamp - [long]$stats1.timestamp
-                } else {
-                    $actualInterval = $Interval
-                }
-                $actualInterval = [math]::Max(1, $actualInterval)
+            $samples2 = @(Invoke-SANtricityRequest -Method GET -Path $path -ErrorAction Stop)
+            if ($samples2.Count -ne $samples1.Count) {
+                throw "Controller statistics changed between samples for SSD cache '$Id'. Retry the request."
             }
         }
 
-        $resultObj = [ordered]@{}
-        $resultObj['timestamp'] = $stats2.timestamp
-        $resultObj['intervalSeconds'] = if ($Interval -gt 0) { $actualInterval } else { 0 }
-
-        if ($returnGauges) {
-            foreach ($g in $gaugeNames) {
-                $resultObj[$g] = [long]($stats2.$g)
+        foreach ($sample1 in $samples1) {
+            if ([string]::IsNullOrWhiteSpace($sample1.controllerId) -or $null -eq $sample1.statistics) {
+                throw "Invalid controller statistics returned for SSD cache '$Id'."
             }
-        }
 
-        if ($returnCounters) {
-            foreach ($c in $counterNames) {
-                if ($Interval -gt 0) {
-                    # Rate per second calculation
-                    $diff = [long]($stats2.$c) - [long]($stats1.$c)
-                    $rate = [math]::Round($diff / $actualInterval, 2)
-                    $resultObj["$($c)PerSecond"] = $rate
-                } else {
-                    $resultObj[$c] = [long]($stats1.$c)
+            $matchingSamples = @($samples2 | Where-Object { $_.controllerId -eq $sample1.controllerId })
+            if ($matchingSamples.Count -ne 1 -or $null -eq $matchingSamples[0].statistics) {
+                throw "Missing or ambiguous statistics for controller '$($sample1.controllerId)' on SSD cache '$Id'."
+            }
+
+            $stats1 = $sample1.statistics
+            $stats2 = $matchingSamples[0].statistics
+            if ($null -eq $stats1.timestamp -or $null -eq $stats2.timestamp) {
+                throw "Missing statistics timestamp for controller '$($sample1.controllerId)'."
+            }
+            $actualInterval = 0
+            if ($Interval -gt 0) {
+                $actualInterval = [long]$stats2.timestamp - [long]$stats1.timestamp
+                if ($actualInterval -le 0) {
+                    throw "Statistics timestamps did not advance for controller '$($sample1.controllerId)'. Retry with a longer interval."
                 }
             }
-        }
 
-        return [PSCustomObject]$resultObj
+            $resultObj = [ordered]@{
+                controllerId = $sample1.controllerId
+                timestamp = $stats2.timestamp
+                intervalSeconds = $actualInterval
+            }
+
+            if ($returnGauges) {
+                foreach ($g in $gaugeNames) {
+                    if ($null -eq $stats2.$g) {
+                        throw "Missing statistic '$g' for controller '$($sample1.controllerId)'."
+                    }
+                    $resultObj[$g] = [long]$stats2.$g
+                }
+            }
+
+            if ($returnCounters) {
+                foreach ($c in $counterNames) {
+                    if ($null -eq $stats1.$c -or $null -eq $stats2.$c) {
+                        throw "Missing statistic '$c' for controller '$($sample1.controllerId)'."
+                    }
+                    if ($Interval -gt 0) {
+                        $diff = [long]$stats2.$c - [long]$stats1.$c
+                        if ($diff -lt 0) {
+                            throw "Counter '$c' reset for controller '$($sample1.controllerId)'. Retry the request."
+                        }
+                        $resultObj["$($c)PerSecond"] = [math]::Round($diff / $actualInterval, 2)
+                    } else {
+                        $resultObj[$c] = [long]$stats1.$c
+                    }
+                }
+            }
+
+            [PSCustomObject]$resultObj
+        }
     }
 }

@@ -28,6 +28,9 @@ Describe "Module Public API Surface" {
         "Get-SANtricityNvmeTargetSetting",
         "Get-SANtricityInterface",
         "Get-SANtricityOdxStatus",
+        "Get-SANtricityFlashCache",
+        "Get-SANtricityFlashCacheStatistics",
+        "New-SANtricityFlashCache",
 
         # Volume Management
         "New-SANtricityVolume",

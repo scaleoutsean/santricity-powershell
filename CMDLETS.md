@@ -30,7 +30,7 @@ This document tracks the implementation status of cmdlets in the SANtricity Powe
 | `Get-SANtricityMappingsReport` | **Stable** | Aggregates data from multiple endpoints. |
 | `Show-SANtricityMappingsReportFormatted` | **Stable** | Formats report using PowerShellRich if available. |
 | `Get-SANtricityTarget` | **Beta** | Returns Target Name (IQN/NQN), Portals, and mapped volume details. |
-| `Get-SANtricityFlashCache` | **Stable** | Shows SANtricity SSD Cache (if available) configuration. |
+| `Get-SANtricityFlashCache` | **Beta** | Uses the 12.1x `/ssd-caches` API. Returns `driveIds` and `cachedVolumesIds`; supports name resolution. |
 
 ### Volume Management
 
@@ -93,6 +93,7 @@ This document tracks the implementation status of cmdlets in the SANtricity Powe
 | `Get-SANtricityStoragePool` | **Beta** | Get storage pools. |
 | `Set-SANtricityStoragePool` | **Beta** | Set mutable parameters on existing storage pool. |
 | `Remove-SANtricityStoragePool` | **Beta** | Checks for volumes and mappings before deletion (requires `-Force`). |
+| `New-SANtricityFlashCache` | **Beta** | Creates `SSD_Cache` using explicit `-DiskDriveId` values and optional `-Encrypted`. Supports `-WhatIf`; does not enable existing volumes. Requires the 12.1x SSD cache API. |
 
 ### Diagnostics
 
@@ -100,7 +101,7 @@ This document tracks the implementation status of cmdlets in the SANtricity Powe
 |--------|--------|-------|
 | `Get-SANtricityOdxStatus` | **Beta** | Confirms (`$True`) Windows ODX enabled status (factory default: Enabled) |
 | `Get-SANtricityLiveStatistics` | **Beta** | Gets live statistics. `-Type`: `controller`, `volume`, `drive`. Omit for aggregate response (includes `systemStats`, `interfaceStats` — these return null when requested individually via `-Type`). |
-| `Get-SANtricityFlashCacheStatistics` | **Beta** | Get SSD Cache (Flash Read Cache, "FRC") statistics when FRC available. |
+| `Get-SANtricityFlashCacheStatistics` | **Beta** | Uses the 12.1x SSD cache statistics API. Returns one object per `controllerId`; preserves gauge/counter names and interval rates. |
 | `Start-SANtricityTranscript` | **Stable** | Starts session logging to a file. |
 | `Stop-SANtricityTranscript` | **Stable** | Stops session logging to a file. |
 

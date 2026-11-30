@@ -3,14 +3,14 @@
 Gets the SSD Flash Cache configuration from the SANtricity storage system.
 
 .DESCRIPTION
-Retrieves details about the SSD Flash Cache (read-only caching layer), including its capacity, state, associated drives, and cached volumes.
-Note that there can be at most one Flash Cache per storage system.
+Retrieves SSD cache configuration using the SANtricity 12.1x /ssd-caches endpoint.
+Returns native API fields, including driveIds and cachedVolumesIds.
 
 .PARAMETER Id
-Optional filter by Flash Cache ID (flashCacheRef or id).
+Optional filter by SSD cache ID.
 
 .PARAMETER Name
-Optional filter by Flash Cache Name (label).
+Optional regular expression filter by SSD cache name.
 
 .PARAMETER ResolveNames
 If specified, fetches all volumes and drives and adds 'cachedVolumeNames' and 'driveNames' arrays mapping the IDs to their actual names/labels.
@@ -33,13 +33,13 @@ function Get-SANtricityFlashCache {
 
     process {
         Write-Verbose "Querying the SANtricity storage system for Flash Cache configuration..."
-        $caches = Invoke-SANtricityRequest -Method GET -Path "/flash-cache"
+        $caches = Invoke-SANtricityRequest -Method GET -Path "/ssd-caches"
 
         if ($PSBoundParameters.ContainsKey('Id')) {
-            $caches = $caches | Where-Object { $_.id -eq $Id -or $_.flashCacheRef -eq $Id }
+            $caches = $caches | Where-Object { $_.id -eq $Id }
         }
         if ($PSBoundParameters.ContainsKey('Name')) {
-            $caches = $caches | Where-Object { $_.name -match $Name -or $_.flashCacheBase.label -match $Name }
+            $caches = $caches | Where-Object { $_.name -match $Name }
         }
 
         if ($ResolveNames.IsPresent -and $caches) {
@@ -63,15 +63,15 @@ function Get-SANtricityFlashCache {
 
             foreach ($cache in $caches) {
                 # Add synthetic array properties containing actual names
-                $cache | Add-Member -MemberType NoteProperty -Name "cachedVolumeNames" -Value @()
-                foreach ($cv in $cache.cachedVolumes) {
+                $cache | Add-Member -MemberType NoteProperty -Name "cachedVolumeNames" -Value @() -Force
+                foreach ($cv in $cache.cachedVolumesIds) {
                     if ($volMap.ContainsKey($cv)) {
                         $cache.cachedVolumeNames += $volMap[$cv]
                     }
                 }
 
-                $cache | Add-Member -MemberType NoteProperty -Name "driveNames" -Value @()
-                foreach ($dr in $cache.driveRefs) {
+                $cache | Add-Member -MemberType NoteProperty -Name "driveNames" -Value @() -Force
+                foreach ($dr in $cache.driveIds) {
                     if ($driveMap.ContainsKey($dr)) {
                         $cache.driveNames += $driveMap[$dr]
                     }

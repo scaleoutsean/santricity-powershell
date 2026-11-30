@@ -85,6 +85,26 @@ Get-Command -Module santricity
 
 You may create a transcript (if you need one) with `-Create Transcript -TranscriptPath ts.txt`.
 
+## SSD cache (SANtricity 12.1x)
+
+The Flash Cache cmdlets target the current `/ssd-caches` API, not the deprecated
+`/flash-cache` or internal SYMbol statistics endpoints.
+
+```powershell
+# Inspect drives and explicitly select eligible SSD IDs before creation.
+Get-SANtricityDrive | Select-Object id, driveMediaType, available, physicalLocation
+New-SANtricityFlashCache -DiskDriveId 'driveRef1','driveRef2' -Encrypted:$false -WhatIf
+# Remove -WhatIf to create the cache.
+Get-SANtricityFlashCache -ResolveNames
+Get-SANtricityFlashCacheStatistics -Counters -Interval 10
+```
+
+Creation uses the fixed name `SSD_Cache` and leaves caching disabled on existing
+volumes. `-Encrypted` requires security-capable drives and configured key management;
+the cache security setting cannot be changed after creation. Configuration results
+now use `driveIds` and `cachedVolumesIds` instead of `driveRefs` and `cachedVolumes`.
+Statistics retain their existing metric names but return one row per `controllerId`.
+
 ## Implementation notes
 
 Some cmdlets do not behave exactly the same as the SANtricity API - we tend to err on the safe side.
